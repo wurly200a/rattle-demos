@@ -1,0 +1,13 @@
+"""Three versions of one small Rattle program, to compare how code, contracts and proofs move together."""
+
+bazel_dep(name = "rattle")
+
+# The folder `rattle/` of Rattle's repository. This expects the repository to sit beside this one:
+#   parent/
+#   ├── rattle/          (Rattle's repository: rattle/, antt/, x86-model/)
+#   │   └── rattle/
+#   └── rattle-demos/    (this repository)
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)

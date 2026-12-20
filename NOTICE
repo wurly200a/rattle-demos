@@ -1,0 +1,6 @@
+rattle-demos
+
+The `find` function, its loop invariant and the boilerplate imports in specs/ and proofs/ are adapted
+from the examples in Rattle's skills/rattle/SKILL.md, and `larger` from rattle/docs/GUIDE.md.
+Both are Copyright 2026 Anthropic PBC and licensed under the Apache License, Version 2.0.
+The changes and the other files are licensed under the same license (see LICENSE).
