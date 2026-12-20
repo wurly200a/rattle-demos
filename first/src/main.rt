@@ -4,14 +4,6 @@
 
 ghost { from native.List use get_elem? as item_at };
 
-/// Promise: the result is the larger of x and y.
-#[total]
-fn max(x: u32, y: u32) -> u32
-    ensures { result ≡ specs.larger x y }
-{
-    if x < y { y } else { x }
-}
-
 /// Promise: a position that is returned really holds `key`,
 /// and `None` means that `key` is nowhere in `items`.
 /// New promise (`first`): the position is the first one that holds `key`.
@@ -34,7 +26,6 @@ fn find(items: &[u32], key: u32) -> Option<usize>
 #[unconfined]
 fn main() {
     let items = [3, 1, 4, 1, 5, 9, 2, 6];
-    println!("max(7, 42) = {}", max(7, 42));
     match find(&items, 5) {
         Some(i) => println!("find 5: at index {}", i),
         None => println!("find 5: not found"),

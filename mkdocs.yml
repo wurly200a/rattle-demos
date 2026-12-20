@@ -23,6 +23,7 @@ nav:
   - はじめに: index.md
   - デモの解説: demos.md
   - デモの詳しい解説: demos-guide.md
+  - "max: 小さな契約の例": max.md
   - コンパイラのビルド記録: build.md
   - 各 Stage が必要な理由: stages.md
   - ビルドしたコンパイラの使い方: using.md

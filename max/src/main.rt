@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+
+//! The smallest contract: the compiler proves it without a single line of proof.
+
+/// Promise: the result is the larger of x and y.
+#[total]
+fn max(x: u32, y: u32) -> u32
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+
+#[unconfined]
+fn main() {
+    println!("max(7, 42) = {}", max(7, 42));
+    println!("max(42, 7) = {}", max(42, 7));
+    println!("max(5, 5) = {}", max(5, 5));
+}

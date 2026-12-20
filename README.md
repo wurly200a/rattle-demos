@@ -4,7 +4,7 @@
 
 Write-ups (in Japanese): <https://wurly200a.github.io/rattle-demos/> — how the compiler was bootstrapped in 16GB, why each bootstrap stage exists, and these demos.
 
-Three versions of one small program written in Rattle. They let you compare which of **code, contracts and proofs** you have to change when you change one of the others.
+Three versions of one small search function written in Rattle, plus a separate minimal example (`max/`). The three versions let you compare which of **code, contracts and proofs** you have to change when you change one of the others.
 
 Rattle is a language that looks like Rust. You write a function's contract (`requires` / `ensures`) and its proofs in the proof assistant AnTT. **The compiler builds a program only once every contract is proved.** Nothing checks for out-of-bounds indices or overflow at run time. Instead, the compiler proves at compile time that they can't happen for any input.
 
@@ -98,14 +98,36 @@ Add the `first` clause to the backward search of `rev`, and the compiler refuses
 
 ```
 error: `find` has goals that its tactic doesn't prove
-  --> rev/src/main.rt:18:1
-    goal returns-then-items-key-clause-first, line 28 :
+  --> rev/src/main.rt:10:1
+    goal returns-then-items-key-clause-first, line 20 :
       ⟦(i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → item_at items.now j ≢ Some key⟧
 ```
 
-Search `[1, 1]` for 1 and the backward version returns 1, but index 0 holds 1 too, so the promise breaks. The compiler names the `return` (line 28) and the clause (`first`) that disagree.
+Search `[1, 1]` for 1 and the backward version returns 1, but index 0 holds 1 too, so the promise breaks. The compiler names the `return` (line 20) and the clause (`first`) that disagree.
 
 **A contract's strength is the freedom that it leaves to the implementation.** The weaker contract (`hit` and `miss`) accepts a search in either direction, and the stronger one (with `first`) accepts only the forward search.
+
+## `max/`: the smallest contract
+
+A separate crate, unrelated to `find`. It shows a contract that the compiler proves with no help at all.
+
+```rust
+#[total]
+fn max(x: u32, y: u32) -> u32
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+```
+
+Contracts can't call Rattle functions, so what "the larger one" means is defined apart, in AnTT, in `max/specs/Lib.antt`:
+
+```antt
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+```
+
+The proof is that the code's `max` and the spec's `larger` agree on both branches of the `if`. The default tactic finds it, so `max/proofs/Lib.antt` holds only the line that sets that tactic.
 
 ## Bugs to try
 
@@ -115,10 +137,15 @@ Edit `forward/src/main.rt` and run `bazel run //forward:forward.dev`.
 |---|---|
 | `while i <= items.len()` (off by one) | `in_bounds-items : i < length` (out of bounds), `loop-i-smaller` (may not end) |
 | `return Some(i + 1)` | `hit` doesn't hold |
-| `max` as `if x < y { x } else { y }` | `returns : result ≡ specs.larger x y` |
-| `max` as `x + y` | `overflow_add-result : x + y < 2 ^ 32` |
 
 No change to the proofs alone can make `i <= items.len()` build, because the code really does read out of bounds when key isn't in the slice. To make it build, you have to change how the function may be used, by adding a `requires { key is somewhere }`.
+
+In `max/src/main.rt` (run `bazel run //max:max.dev`):
+
+| Bug | Goal that the compiler prints |
+|---|---|
+| `if x < y { x } else { y }` (returns the smaller one) | `returns : result ≡ specs.larger x y` |
+| `x + y` | `overflow_add-result : x + y < 2 ^ 32` (and `returns`) |
 
 ## Building
 
@@ -140,6 +167,7 @@ parent/
 bazel run //forward:forward      # check every proof, build and run
 bazel run //rev:rev
 bazel run //first:first
+bazel run //max:max
 
 bazel run //forward:forward.dev  # check only what changed, in seconds, and print the goals that are left
 ```
@@ -149,13 +177,18 @@ The first build also checks the proofs of Rattle's standard library, which takes
 ## Layout
 
 ```
-<version>/
+forward/, rev/, first/
 ├── BUILD.bazel          rattle_binary (the crate is named after the folder)
 ├── src/main.rt          code and contracts
-├── specs/Lib.antt       definitions that contracts use (`larger`)
 └── proofs/
     ├── Invariants.antt  loop invariants and measures
     └── Lib.antt         the default tactic and the handwritten proofs
+
+max/
+├── BUILD.bazel
+├── src/main.rt
+├── specs/Lib.antt       definitions that contracts use (`larger`)
+└── proofs/Lib.antt      only the default tactic (max has no loop)
 ```
 
 `docs/` holds the write-ups that GitHub Pages publishes (built with MkDocs), and `tools/lowmem/` the scripts that bootstrapped the compiler in 16GB.

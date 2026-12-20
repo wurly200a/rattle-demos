@@ -2,7 +2,7 @@
 
 コードは [GitHub のリポジトリ](https://github.com/wurly200a/rattle-demos) にあります。
 
-Rattle で書いた同じ小さなプログラムの3つの版です。**コード、契約、証明**のうちどれを変えると、ほかのどれを変える必要があるのかを比べられます。
+Rattle で書いた同じ小さな検索関数の3つの版と、それとは別の小さな例（`max/`）です。3つの版で、**コード、契約、証明**のうちどれを変えると、ほかのどれを変える必要があるのかを比べられます。
 
 Rattle は Rust に似た言語です。関数の契約（`requires` / `ensures`）と証明を、証明支援系 AnTT で書きます。**コンパイラは、すべての契約を証明できたときだけプログラムをビルドします**。配列の範囲外アクセスやオーバーフローは実行時に検査されず、どんな入力でも起きないことをコンパイル時に証明します。
 
@@ -96,14 +96,36 @@ loop-i-measure = λ now. now.i;                                          -- i �
 
 ```
 error: `find` has goals that its tactic doesn't prove
-  --> rev/src/main.rt:18:1
-    goal returns-then-items-key-clause-first, line 28 :
+  --> rev/src/main.rt:10:1
+    goal returns-then-items-key-clause-first, line 20 :
       ⟦(i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → item_at items.now j ≢ Some key⟧
 ```
 
-`[1, 1]` で 1 を探すと、後ろから探す版は 1 を返します。それより前（0 番目）にも 1 があるので、約束を守れません。コンパイラは、どの `return`（28行目）がどの約束（`first`）を守れないかを示します。
+`[1, 1]` で 1 を探すと、後ろから探す版は 1 を返します。それより前（0 番目）にも 1 があるので、約束を守れません。コンパイラは、どの `return`（20行目）がどの約束（`first`）を守れないかを示します。
 
 **契約の強さは、実装に許す自由の幅です。** 弱い契約（`hit` と `miss`）なら前から探しても後ろから探しても通り、強い契約（`first` を足したもの）にすると前から探す実装しか通りません。
+
+## `max/`: いちばん小さな契約の例
+
+`find` とは関係のない、別の crate です。コンパイラが手助けなしで証明できる契約の例です。
+
+```rust
+#[total]
+fn max(x: u32, y: u32) -> u32
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+```
+
+契約の中では Rattle の関数を呼べないので、「大きいほう」の意味は `max/specs/Lib.antt` に AnTT で別に定義します。
+
+```antt
+abbrev pub larger : ℕ → ℕ → ℕ
+larger x y = cond (ltb x y) y x
+```
+
+証明すべきことは、コードの `max` と仕様の `larger` が、`if` の両方の道で一致することです。既定のタクティクが自動で見つけるので、`max/proofs/Lib.antt` にはタクティクを指定する1行しかありません。
 
 ## 試せる「わざとのバグ」
 
@@ -113,10 +135,15 @@ error: `find` has goals that its tactic doesn't prove
 |---|---|
 | `while i <= items.len()`（1つずれ） | `in_bounds-items : i < length`（範囲外）、`loop-i-smaller`（終わらない） |
 | `return Some(i + 1)` | `hit` が守れない |
-| `max` を `if x < y { x } else { y }` に | `returns : result ≡ specs.larger x y` |
-| `max` を `x + y` に | `overflow_add-result : x + y < 2 ^ 32` |
 
 `i <= items.len()` は、証明を書き換えるだけでは通せません。key が配列にない場合に、実際に範囲外を読むからです。通すには、`requires { key がどこかにある }` という前提を足して、関数の使い方そのものを変える必要があります。
+
+`max/src/main.rt` では（`bazel run //max:max.dev` で確認）:
+
+| バグ | コンパイラが示すゴール |
+|---|---|
+| `if x < y { x } else { y }`（小さいほうを返す） | `returns : result ≡ specs.larger x y` |
+| `x + y` | `overflow_add-result : x + y < 2 ^ 32`（と `returns`） |
 
 ## ビルドの方法
 
@@ -138,6 +165,7 @@ parent/
 bazel run //forward:forward      # すべての証明をチェックしてビルドし、実行
 bazel run //rev:rev
 bazel run //first:first
+bazel run //max:max
 
 bazel run //forward:forward.dev  # 変更分の証明だけを数秒でチェック。残ったゴールを表示する
 ```
@@ -147,14 +175,21 @@ bazel run //forward:forward.dev  # 変更分の証明だけを数秒でチェッ
 ## ファイル構成
 
 ```
-<版>/
+forward/, rev/, first/
 ├── BUILD.bazel          rattle_binary（crate 名 = フォルダ名）
 ├── src/main.rt          コードと契約
-├── specs/Lib.antt       契約で使う定義（`larger`）
 └── proofs/
     ├── Invariants.antt  ループ不変条件と尺度
     └── Lib.antt         既定のタクティクと、手で書いた証明
+
+max/
+├── BUILD.bazel
+├── src/main.rt
+├── specs/Lib.antt       契約で使う定義（`larger`）
+└── proofs/Lib.antt      既定のタクティクだけ（max にはループがない）
 ```
+
+`docs/` は GitHub Pages で公開している解説（MkDocs でビルド）、`tools/lowmem/` はコンパイラを 16GB でビルドしたときのスクリプトです。
 
 `specs/` と `proofs/` の先頭にある長い `from ... use ...` は、AnTT の基本的な名前を取り込む定型文です。
 

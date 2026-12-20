@@ -8,14 +8,15 @@
 
 ## 1. このプログラムは何をするのか
 
-デモのプログラムには、関数が2つあります。
+デモのプログラムの中心は、検索関数 `find` です。
 
 | 関数 | すること | 例 |
 |---|---|---|
-| `max(x, y)` | 2つの数のうち、大きいほうを返す | `max(7, 42)` → `42` |
 | `find(items, key)` | 数の並び `items` の中から `key` を探し、見つかった位置（0 から数える）を返す。なければ「なし」を返す | `find([3, 1, 4, 1, 5, 9, 2, 6], 5)` → 位置 `4` |
 
-どちらも、プログラミングの最初に習うような簡単な関数です。デモの目的は関数そのものではなく、**簡単な関数に「正しく動く」ことの証明を付けると、どうなるか**を見せることです。
+プログラミングの最初に習うような簡単な関数です。デモの目的は関数そのものではなく、**簡単な関数に「正しく動く」ことの証明を付けると、どうなるか**を見せることです。
+
+ループのない、もっと小さな例（2つの数の大きいほうを返す `max`）は、別のページ [max: いちばん小さな契約の例](max.md) にあります。先にそちらを読むと、契約と証明の関係がつかみやすくなります。
 
 ### `find` の動き
 
@@ -73,8 +74,13 @@ Rattle のコードは、ほぼ Rust と同じ書き方です。デモに出て�
 ### 2.1 関数と型
 
 ```rust
-fn max(x: u32, y: u32) -> u32 {
-    if x < y { y } else { x }
+fn find(items: &[u32], key: u32) -> Option<usize> {
+    …
+    if items[i] == key {
+        return Some(i);
+    }
+    …
+    None
 }
 ```
 
@@ -83,7 +89,9 @@ fn max(x: u32, y: u32) -> u32 {
 | `fn 名前(引数: 型, …) -> 戻り値の型 { … }` | 関数の定義 |
 | `u32` | 0 以上の 32 ビット整数（0〜4294967295） |
 | `usize` | 0 以上の整数で、配列の位置や長さに使う（64 ビットのマシンでは 64 ビット） |
-| `if 条件 { A } else { B }` | 条件で分かれる。**式**なので値を持ち、最後に書いた式がそのまま関数の戻り値になる（`return` を書かなくてよい） |
+| `if 条件 { … }` | 条件が成り立つときだけ実行する |
+| `return 値;` | その場で関数を終えて、値を返す |
+| 最後の `None`（`;` なし） | 関数の本体の最後に `;` なしで書いた式は、そのまま戻り値になる（`return` を書かなくてよい） |
 
 ### 2.2 配列とスライス
 
@@ -166,7 +174,7 @@ match find(&items, 5) {
 flowchart LR
     subgraph you["あなたが書くもの"]
         SRC["src/main.rt<br/>コードと約束（Rattle）"]
-        SPEC["specs/Lib.antt<br/>約束で使う言葉の定義（AnTT）"]
+        SPEC["specs/Lib.antt<br/>約束で使う言葉の定義（AnTT）<br/>必要なときだけ"]
         INV["proofs/Invariants.antt<br/>ループの不変条件（AnTT）"]
         PRF["proofs/Lib.antt<br/>証明（AnTT）"]
     end
@@ -182,6 +190,7 @@ flowchart LR
     CHK -- "1つでも残る" --> ERR(["コンパイルエラー<br/>残ったゴールを表示"])
 ```
 
+- `specs/` は、約束の中で自分で定義した言葉を使うときだけ要ります。`find` の3つの版の約束は標準の言葉（`item_at` など）だけで書けるので `specs/` はなく、[`max/`](max.md) にはあります（`larger`）。
 - **読む人に必要なのは `src/` の約束と `specs/` だけです。** そのプログラムが何を約束しているかは、そこを読めばわかります。
 - `proofs/` が正しいかは、コンパイラ（内部の antt）がチェックするので、人が読んで確かめる必要はありません。
 - コンパイラは、約束（`ensures`）だけでなく、コードからも証明すべきこと（**ゴール**）を自動で抜き出します。
@@ -240,7 +249,7 @@ AnTT は証明支援系で、Agda に似た書き方をします。約束（`ens
 
 ### 4.3 約束を日本語に直す
 
-[`forward/src/main.rt` 18〜20 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L18-L20):
+[`forward/src/main.rt` 10〜12 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L10-L12):
 
 ```rust
 fn find(items: &[u32], key: u32) -> Option<usize>
@@ -264,54 +273,9 @@ flowchart TD
 
 ---
 
-## 5. `max`: 自動で証明できる例
+## 5. `find`: ループには手助けが要る
 
-[`forward/src/main.rt` 7〜13 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L7-L13):
-
-```rust
-/// Promise: the result is the larger of x and y.
-#[total]
-fn max(x: u32, y: u32) -> u32
-    ensures { result ≡ specs.larger x y }
-{
-    if x < y { y } else { x }
-}
-```
-
-約束で使っている `larger` は、[`forward/specs/Lib.antt` 15〜17 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/specs/Lib.antt#L15-L17) で定義しています。
-
-```antt
--- The larger of two numbers, as contracts see it.
-abbrev pub larger : ℕ → ℕ → ℕ
-larger x y = cond (ltb x y) y x
-```
-
-| 部分 | 意味 |
-|---|---|
-| `abbrev pub` | 公開する定義で、証明のときに中身まで見える（展開できる） |
-| `larger : ℕ → ℕ → ℕ` | 型。「ℕ を2つ受け取って ℕ を返す」 |
-| `larger x y = …` | 定義の本体 |
-| `ltb x y` | `x < y` なら `true`（less than を Bool で返す） |
-| `cond b A B` | `b` が `true` なら A、`false` なら B（`if` と同じ） |
-
-**コードの `max` と、仕様の `larger` は別物です。** 約束の中では Rattle の関数を呼べないので、「大きいほう」の意味を数学の言葉で別に定義し、2つが一致することを証明します。
-
-コンパイラは、`if` の2つの道それぞれについて、結果が `larger x y` と一致するかを確かめます。
-
-```mermaid
-flowchart TD
-    IF{"x ＜ y ?"}
-    IF -- "はい" --> A["コードは y を返す<br/>larger x y = cond true y x = y<br/>✔ 一致"]
-    IF -- "いいえ" --> B["コードは x を返す<br/>larger x y = cond false y x = x<br/>✔ 一致"]
-```
-
-この程度なら自動証明が見つけてくれるので、**証明は1行も書いていません**。`#[total]`（panic せず必ず終わる）も、ループも割り算もないので自動で通ります。
-
----
-
-## 6. `find`: ループには手助けが要る
-
-[`forward/src/main.rt` 15〜30 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L15-L30):
+[`forward/src/main.rt` 7〜22 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L7-L22):
 
 ```rust
 #[total]
@@ -330,7 +294,7 @@ fn find(items: &[u32], key: u32) -> Option<usize>
 }
 ```
 
-### 6.1 コンパイラが証明しようとすること
+### 5.1 コンパイラが証明しようとすること
 
 約束の `hit` と `miss` のほかに、コンパイラはコードから次のゴールを自動で抜き出します。
 
@@ -350,7 +314,7 @@ flowchart LR
     K4 --> G7["1周しても保たれる"]
 ```
 
-### 6.2 ループ不変条件: ループについての「手がかり」
+### 5.2 ループ不変条件: ループについての「手がかり」
 
 コンパイラは、ループが何をしているかを自分で推測しません。そこで、**ループの考え方**を書いて渡します。[`forward/proofs/Invariants.antt` 19〜24 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Invariants.antt#L19-L24):
 
@@ -410,15 +374,15 @@ stateDiagram-v2
 
 尺度 `length - i` は、`i += 1` のたびに1ずつ減ります。自然数は無限には減れないので、ループは必ず終わります。
 
-### 6.3 自動では足りなかった1つのゴールへの答え
+### 5.3 自動では足りなかった1つのゴールへの答え
 
 ここまで書いて `bazel run //forward:forward.dev` を実行すると、ほとんどのゴールは自動で証明され、**1つだけ**残りました。
 
 ```text
-goal returns-clause-miss, line 29 : ⟦result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key⟧
+goal returns-clause-miss, line 21 : ⟦result ≡ None → (i : ℕ) → item_at items.now i ≢ Some key⟧
 ```
 
-`None` を返す場所（29 行目）で、`miss` の約束が成り立つことです。その答えが [`forward/proofs/Lib.antt` 20〜24 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt#L20-L24) です。
+`None` を返す場所（21 行目）で、`miss` の約束が成り立つことです。その答えが [`forward/proofs/Lib.antt` 20〜24 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt#L20-L24) です。
 
 ```antt
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
@@ -454,9 +418,9 @@ flowchart TD
 
 `hit` のほうは、`return Some(i)` の直前で `items[i] == key` を確かめているので、自動で証明できました。
 
-### 6.4 先頭の長い `from … use …`
+### 5.4 先頭の長い `from … use …`
 
-`specs/` と `proofs/` のファイルの先頭には、長い取り込みがあります（[例: `forward/proofs/Lib.antt` 1〜18 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt#L1-L18)）。
+`proofs/` のファイル（と `max/specs/Lib.antt`）の先頭には、長い取り込みがあります（[例: `forward/proofs/Lib.antt` 1〜18 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt#L1-L18)）。
 
 ```antt
 from RattleGenerated.Prelude use ThisTarget
@@ -477,9 +441,9 @@ from RattleGenerated.Prelude use
 
 ---
 
-## 7. `rev`: コードを変えたら、不変条件を書き直す
+## 6. `rev`: コードを変えたら、不変条件を書き直す
 
-[`rev/src/main.rt` 18〜31 行目](https://github.com/wurly200a/rattle-demos/blob/main/rev/src/main.rt#L18-L31):
+[`rev/src/main.rt` 10〜23 行目](https://github.com/wurly200a/rattle-demos/blob/main/rev/src/main.rt#L10-L23):
 
 ```rust
 fn find(items: &[u32], key: u32) -> Option<usize>
@@ -500,7 +464,7 @@ fn find(items: &[u32], key: u32) -> Option<usize>
 
 **約束は1文字も変えていません。** 変えたのはコードだけです。
 
-### 7.1 不変条件も逆向きになる
+### 6.1 不変条件も逆向きになる
 
 探す向きが逆になったので、「調べ終わった範囲」も逆になります。
 
@@ -545,7 +509,7 @@ find = record {
 
 `i ≤ 長さ` を足したのは、`i -= 1` のあとの `items[i]` が範囲内であることを示すためです。ループの中では `i > 0` なので、`i - 1 < 長さ` になります。
 
-### 7.2 要らなくなった証明と、増えた証明
+### 6.2 要らなくなった証明と、増えた証明
 
 ```mermaid
 flowchart LR
@@ -594,7 +558,7 @@ flowchart TD
 
 範囲内（`items[i]`）、`i -= 1` のアンダーフロー、ループが終わることは、すべて自動で証明されました。
 
-### 7.3 結果は変わったのに、約束は守っている
+### 6.3 結果は変わったのに、約束は守っている
 
 ```mermaid
 flowchart LR
@@ -607,9 +571,9 @@ flowchart LR
 
 ---
 
-## 8. `first`: 約束を強めても、証明は増えなかった
+## 7. `first`: 約束を強めても、証明は増えなかった
 
-[`first/src/main.rt` 15〜22 行目](https://github.com/wurly200a/rattle-demos/blob/main/first/src/main.rt#L15-L22):
+[`first/src/main.rt` 7〜14 行目](https://github.com/wurly200a/rattle-demos/blob/main/first/src/main.rt#L7-L14):
 
 ```rust
 /// New promise (`first`): the position is the first one that holds `key`.
@@ -635,18 +599,18 @@ forward の不変条件が言っていることが、そのまま `first` の中
 
 ---
 
-## 9. `rev` に `first` を足すと、コンパイルできない
+## 8. `rev` に `first` を足すと、コンパイルできない
 
 後ろから探す `rev` に、`first` の約束を足してみます。
 
 ```text
 error: `find` has goals that its tactic doesn't prove
-  --> rev/src/main.rt:18:1
-    goal returns-then-items-key-clause-first, line 28 :
+  --> rev/src/main.rt:10:1
+    goal returns-then-items-key-clause-first, line 20 :
       ⟦(i : ℕ) → result ≡ Some i → (j : ℕ) → j < i → item_at items.now j ≢ Some key⟧
 ```
 
-コンパイラは、「28 行目の `return` で、`first` の約束を守れることを証明できない」と言っています。実際に守れない入力があります。
+コンパイラは、「20 行目の `return` で、`first` の約束を守れることを証明できない」と言っています。実際に守れない入力があります。
 
 ```mermaid
 flowchart LR
@@ -681,7 +645,7 @@ flowchart TB
 
 ---
 
-## 10. 全体のまとめ
+## 9. 全体のまとめ
 
 ```mermaid
 flowchart TB
