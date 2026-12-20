@@ -139,4 +139,4 @@ bazel run //:hello
 # hello, Rattle!
 ```
 
-`println!` のように自由に入出力する関数には `#[unconfined]` が必要で、付けた `main` は動作について何も約束できません。これだけだと普通の Rust とほとんど変わらないので、Rattle らしさは [デモの解説](demos.md) で見てください。
+`println!` のように自由に入出力する関数には `#[unconfined]` が必要で、付けた `main` は動作について何も約束できません。これだけだと普通の Rust とほとんど変わらないので、Rattle らしさは [1. max: Rattle の基本](max.md) から見てください。

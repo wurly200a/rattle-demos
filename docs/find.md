@@ -1,22 +1,22 @@
-# デモの詳しい解説
+# 2. find: ループの証明と、約束の変更
 
-[デモの解説](demos.md) の拡充版です。プログラムが何をするものか、Rust の書き方、AnTT のコードの読み方を、実際のコードを示しながら説明します。
+検索関数 `find` を使って、**ループのある関数の証明**と、**コードや約束を変えたときに何が起きるか**を説明します。
 
-コードへのリンクは、GitHub の [wurly200a/rattle-demos](https://github.com/wurly200a/rattle-demos) の該当行を指しています。
+約束（`ensures`）、`specs/`・`proofs/` の役割、`.dev` での証明の進め方といった基本は、前のページ [1. max: Rattle の基本](max.md) で説明しました。このページでは、それを前提に `find` で新しく出てくるものを扱います。
+
+コードは [`forward/`](https://github.com/wurly200a/rattle-demos/tree/main/forward)、[`rev/`](https://github.com/wurly200a/rattle-demos/tree/main/rev)、[`first/`](https://github.com/wurly200a/rattle-demos/tree/main/first) にあります。リンクは GitHub の該当行を指しています。
 
 ---
 
 ## 1. このプログラムは何をするのか
 
-デモのプログラムの中心は、検索関数 `find` です。
+`find` は、数の並びから値を探す関数です。
 
 | 関数 | すること | 例 |
 |---|---|---|
 | `find(items, key)` | 数の並び `items` の中から `key` を探し、見つかった位置（0 から数える）を返す。なければ「なし」を返す | `find([3, 1, 4, 1, 5, 9, 2, 6], 5)` → 位置 `4` |
 
 プログラミングの最初に習うような簡単な関数です。デモの目的は関数そのものではなく、**簡単な関数に「正しく動く」ことの証明を付けると、どうなるか**を見せることです。
-
-ループのない、もっと小さな例（2つの数の大きいほうを返す `max`）は、別のページ [max: いちばん小さな契約の例](max.md) にあります。先にそちらを読むと、契約と証明の関係がつかみやすくなります。
 
 ### `find` の動き
 
@@ -61,17 +61,29 @@ flowchart TB
     R -. "rev に first を足すと…<br/>コンパイルできない" .-> X(["✘"])
 ```
 
-| | [`forward`](https://github.com/wurly200a/rattle-demos/tree/main/forward) | [`rev`](https://github.com/wurly200a/rattle-demos/tree/main/rev) | [`first`](https://github.com/wurly200a/rattle-demos/tree/main/first) |
+| 版 | 何を変えたか | 約束 | コード | 証明（AnTT）の側 |
+|---|---|---|---|---|
+| [`forward`](https://github.com/wurly200a/rattle-demos/tree/main/forward) | 基準となる版 | `hit`, `miss` | 前から探す | 不変条件 ＋ 証明1つ |
+| [`rev`](https://github.com/wurly200a/rattle-demos/tree/main/rev) | **コードを変えた** | 同じ | **後ろから探す** | **不変条件を書き直し** ＋ 別の証明1つ |
+| [`first`](https://github.com/wurly200a/rattle-demos/tree/main/first) | **約束を強めた** | ＋ **`first`** | 同じ | 追加なし |
+
+3つとも `main` は同じで、`[3, 1, 4, 1, 5, 9, 2, 6]` から 5、1、8 を探します（`bazel run //forward:forward` など）。
+
+| | `find 5` | `find 1`（1 は位置 1 と 3 にある） | `find 8` |
 |---|---|---|---|
-| `find 1`（1 は位置 1 と 3 にある） | 1 | **3** | 1 |
+| forward | index 4 | **index 1** | not found |
+| rev | index 4 | **index 3** | not found |
+| first | index 4 | **index 1** | not found |
+
+rev だけ答えが違いますが、どれも約束どおりです。理由は 5 章で説明します。
 
 ---
 
-## 2. Rust の書き方（このデモに出てくるものだけ）
+## 2. Rust の書き方（max になかったもの）
 
-Rattle のコードは、ほぼ Rust と同じ書き方です。デモに出てくる書き方は多くありません。
+`fn`、`u32`、`if … else …`、`println!`、属性やコメントは [max のページ](max.md#3-rust) で説明しました。`find` で増えるのは次のものです。
 
-### 2.1 関数と型
+### 2.1 `return` と `usize`
 
 ```rust
 fn find(items: &[u32], key: u32) -> Option<usize> {
@@ -86,12 +98,10 @@ fn find(items: &[u32], key: u32) -> Option<usize> {
 
 | 書き方 | 意味 |
 |---|---|
-| `fn 名前(引数: 型, …) -> 戻り値の型 { … }` | 関数の定義 |
-| `u32` | 0 以上の 32 ビット整数（0〜4294967295） |
 | `usize` | 0 以上の整数で、配列の位置や長さに使う（64 ビットのマシンでは 64 ビット） |
 | `if 条件 { … }` | 条件が成り立つときだけ実行する |
 | `return 値;` | その場で関数を終えて、値を返す |
-| 最後の `None`（`;` なし） | 関数の本体の最後に `;` なしで書いた式は、そのまま戻り値になる（`return` を書かなくてよい） |
+| 最後の `None`（`;` なし） | 本体の最後の式なので、ループを抜けたときの戻り値になる |
 
 ### 2.2 配列とスライス
 
@@ -144,110 +154,46 @@ match find(&items, 5) {
 
 `match` は、値の形ごとに処理を書き分けます。`Some(i)` の場合は、中身を `i` という名前で取り出して使えます。
 
-### 2.5 そのほか
+### 2.5 Rattle で増えた書き方
 
 | 書き方 | 意味 |
 |---|---|
-| `println!("… {} …", x)` | 文字列を出力する。`{}` の所に `x` が入る。`!` が付くのはマクロ |
-| `#[名前]` | 次の関数などに付ける属性 |
-| `#![名前]` | ファイル（crate）全体に付ける属性 |
-| `// …` | コメント |
-| `/// …` | 次の関数の説明（ドキュメントコメント） |
-| `//! …` | ファイル全体の説明 |
-
-### 2.6 Rattle で増えた書き方
-
-| 書き方 | 意味 |
-|---|---|
-| `ensures 名前 { … }` | 関数が**返るときに必ず成り立つ**ことの約束。`{ }` の中は AnTT の式で、実行はされない |
-| `requires 名前 { … }` | 関数を**呼ぶ前に成り立っている必要がある**こと。呼ぶ側が証明する |
-| `#[total]` | panic せず、必ず終わる、という約束 |
-| `#[unconfined]` | 自由に入出力してよい（`println!` に必要）。代わりに何も約束できない |
-| `#![targets("x86_64-linux")]` | 64 ビットの x86 Linux 向け。`usize` を 64 ビットとして証明してよい |
+| `ensures 名前 { … }` | 名前付きの約束。1つの関数に何個でも書ける。コンパイラのエラーにもこの名前が出る |
 | `ghost { … };` | 約束の中で使う名前を取り込む。証明の中だけで使われ、実行ファイルには残らない |
+| `requires 名前 { … }` | 関数を**呼ぶ前に成り立っている必要がある**こと。呼ぶ側が証明する（8 章で出てくる） |
 
----
+`find` の約束では、標準の名前 `get_elem?` を、次の1行で `item_at` という名前にして取り込んでいます（[`forward/src/main.rt` 5 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L5)）。
 
-## 3. Rattle の crate の作り
-
-```mermaid
-flowchart LR
-    subgraph you["あなたが書くもの"]
-        SRC["src/main.rt<br/>コードと約束（Rattle）"]
-        SPEC["specs/Lib.antt<br/>約束で使う言葉の定義（AnTT）<br/>必要なときだけ"]
-        INV["proofs/Invariants.antt<br/>ループの不変条件（AnTT）"]
-        PRF["proofs/Lib.antt<br/>証明（AnTT）"]
-    end
-    subgraph gen["コンパイラが作るもの"]
-        GOAL["ゴールの一覧<br/>（needs / given）"]
-    end
-    SRC -- "約束が使う" --> SPEC
-    SRC -- "コンパイラが<br/>証明すべきことを抜き出す" --> GOAL
-    INV -- "given を埋める" --> GOAL
-    PRF -- "needs に答える" --> GOAL
-    GOAL --> CHK{"antt が<br/>すべてチェック"}
-    CHK -- "全部 OK" --> EXE(["実行ファイル"])
-    CHK -- "1つでも残る" --> ERR(["コンパイルエラー<br/>残ったゴールを表示"])
-```
-
-- `specs/` は、約束の中で自分で定義した言葉を使うときだけ要ります。`find` の3つの版の約束は標準の言葉（`item_at` など）だけで書けるので `specs/` はなく、[`max/`](max.md) にはあります（`larger`）。
-- **読む人に必要なのは `src/` の約束と `specs/` だけです。** そのプログラムが何を約束しているかは、そこを読めばわかります。
-- `proofs/` が正しいかは、コンパイラ（内部の antt）がチェックするので、人が読んで確かめる必要はありません。
-- コンパイラは、約束（`ensures`）だけでなく、コードからも証明すべきこと（**ゴール**）を自動で抜き出します。
-
-### 証明の進め方
-
-```mermaid
-sequenceDiagram
-    actor U as あなた
-    participant C as コンパイラ
-    participant T as 自動証明（タクティク）
-    U->>C: コードと約束を書いて bazel run //forward:forward.dev
-    C->>C: ゴールを抜き出す（約束・範囲内・オーバーフロー・停止など）
-    C->>T: 各ゴールを自動で証明させる
-    T-->>C: ほとんどは証明できる
-    C-->>U: 残ったゴールを、その場で分かっている事実と一緒に表示
-    alt ゴールが正しくない（バグ）
-        U->>U: コード・約束・不変条件を直す
-    else ゴールは正しい
-        U->>U: proofs/ に証明を書く
-    end
-    U->>C: もう一度実行
-    C-->>U: 「passes its trial」→ bazel run で本番ビルド
+```rust
+ghost { from native.List use get_elem? as item_at };
 ```
 
 ---
 
-## 4. AnTT の読み方（このデモに出てくるものだけ）
+## 3. AnTT の読み方（max になかったもの）
 
-AnTT は証明支援系で、Agda に似た書き方をします。約束（`ensures` の中身）と、`specs/`・`proofs/` のファイルが AnTT です。
+`≡`、`ℕ`、関数呼び出し `f x y`、`--` コメントは [max のページ](max.md#4) で説明しました。`find` の約束と証明では、次の記号が増えます。
 
-### 4.1 記号
+### 3.1 記号
 
 | AnTT | 読み方 | 例 |
 |---|---|---|
-| `ℕ` | 自然数（0, 1, 2, …）。約束の中では `u32` も `usize` もこれになる | `(i : ℕ)` |
-| `≡` | 等しい | `result ≡ Some i` |
 | `≢` | 等しくない（「等しいと仮定すると矛盾する」という意味） | `item_at items.now i ≢ Some key` |
 | `A → B` | A ならば B | `result ≡ None → …` |
 | `(i : ℕ) → P` | **すべての** 自然数 i について P | `(i : ℕ) → item_at items.now i ≢ Some key` |
 | `A × B` | A かつ B | `(i ≤ length) × (…)` |
 | `(j : ℕ) × P` | P となる j が**存在する** | `(j : ℕ) × (item_at items.now j ≡ Some key)` |
 | `λ x. 式` | 関数（Rust の `|x| 式`） | `λ now. now.i` |
-| `f x y` | 関数呼び出し。カッコもカンマも使わない | `larger x y` |
-| `-- …` | コメント | |
 
-### 4.2 約束の中で使える名前
+### 3.2 約束の中で使える名前
 
 | 名前 | 意味 |
 |---|---|
-| 引数の名前（`x`、`key` など） | その引数の値 |
-| `result` | 戻り値（`ensures` の中だけ） |
+| 引数の名前（`key` など） | その引数の値 |
 | `items.now` | 参照 `&[u32]` が指している中身（数のリスト） |
-| `specs.名前` | 自分の `specs/` で定義したもの |
 | `item_at list i` | リストの i 番目。あれば `Some 値`、範囲外なら `None` |
 
-### 4.3 約束を日本語に直す
+### 3.3 約束を日本語に直す
 
 [`forward/src/main.rt` 10〜12 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L10-L12):
 
@@ -273,7 +219,7 @@ flowchart TD
 
 ---
 
-## 5. `find`: ループには手助けが要る
+## 4. `forward`: ループには手助けが要る
 
 [`forward/src/main.rt` 7〜22 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt#L7-L22):
 
@@ -294,7 +240,15 @@ fn find(items: &[u32], key: u32) -> Option<usize>
 }
 ```
 
-### 5.1 コンパイラが証明しようとすること
+`forward/` のファイルは次のとおりです。`max/` と違って、約束が標準の名前（`item_at`）だけで書けるので `specs/` がなく、ループがあるので `proofs/Invariants.antt` があります。
+
+| ファイル | 中身 |
+|---|---|
+| [`src/main.rt`](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt) | `find`（コードと約束）と `main` |
+| [`proofs/Invariants.antt`](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Invariants.antt) | ループの不変条件と尺度（4.2） |
+| [`proofs/Lib.antt`](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt) | 自動証明の指定と、手で書いた証明1つ（4.3） |
+
+### 4.1 コンパイラが証明しようとすること
 
 約束の `hit` と `miss` のほかに、コンパイラはコードから次のゴールを自動で抜き出します。
 
@@ -314,7 +268,7 @@ flowchart LR
     K4 --> G7["1周しても保たれる"]
 ```
 
-### 5.2 ループ不変条件: ループについての「手がかり」
+### 4.2 ループ不変条件: ループについての「手がかり」
 
 コンパイラは、ループが何をしているかを自分で推測しません。そこで、**ループの考え方**を書いて渡します。[`forward/proofs/Invariants.antt` 19〜24 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Invariants.antt#L19-L24):
 
@@ -374,7 +328,7 @@ stateDiagram-v2
 
 尺度 `length - i` は、`i += 1` のたびに1ずつ減ります。自然数は無限には減れないので、ループは必ず終わります。
 
-### 5.3 自動では足りなかった1つのゴールへの答え
+### 4.3 自動では足りなかった1つのゴールへの答え
 
 ここまで書いて `bazel run //forward:forward.dev` を実行すると、ほとんどのゴールは自動で証明され、**1つだけ**残りました。
 
@@ -418,30 +372,19 @@ flowchart TD
 
 `hit` のほうは、`return Some(i)` の直前で `items[i] == key` を確かめているので、自動で証明できました。
 
-### 5.4 先頭の長い `from … use …`
+### 4.4 コンパイラが作った名前
 
-`proofs/` のファイル（と `max/specs/Lib.antt`）の先頭には、長い取り込みがあります（[例: `forward/proofs/Lib.antt` 1〜18 行目](https://github.com/wurly200a/rattle-demos/blob/main/forward/proofs/Lib.antt#L1-L18)）。
+`proofs/` の先頭には、max と同じ取り込みの定型文（[max のページ 6.2](max.md#62-from-use)）に加えて、次の行があります。
 
 ```antt
-from RattleGenerated.Prelude use ThisTarget
-mod proofs ⦃this_target : ThisTarget⦄ where
-
-from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.forward.crate.needs use find-returns-clause-miss-goal
-from Prim.Native.Nat use suc, zero
-from RattleGenerated.Prelude use
-    Bool, Err, List, None, …, ℕ, …, ◌≡◌, ◌≢◌, ◌≤◌, …
-…
 ```
 
-- AnTT のファイルは、`ℕ` や `≡` さえも自動では取り込みません。そのため、よく使う名前をまとめて取り込む定型文を貼っています（Rattle のスキル説明にあるもの）。使わない名前があっても問題ありません。
-- `◌≡◌` は演算子 `≡` の名前です（`◌` が引数の位置）。
-- 最初の2行は、証明のファイルに付ける決まり文句です。
-- `Rattle.forward.crate.needs` は、コンパイラが crate `forward` について作った「答えるべきゴールの型」の置き場所です。`given` は、不変条件など「埋めるべき欄」の置き場所です。
+`Rattle.forward.crate.needs` は、コンパイラが crate `forward` について作った「答えるべきゴールの型」の置き場所です。4.3 の証明の型 `find-returns-clause-miss-goal` は、ここから取り込んでいます。4.2 の `find-given` も同じように、コンパイラが作った「埋めるべき欄（不変条件と尺度）」の型です。
 
 ---
 
-## 6. `rev`: コードを変えたら、不変条件を書き直す
+## 5. `rev`: コードを変えたら、不変条件を書き直す
 
 [`rev/src/main.rt` 10〜23 行目](https://github.com/wurly200a/rattle-demos/blob/main/rev/src/main.rt#L10-L23):
 
@@ -464,7 +407,7 @@ fn find(items: &[u32], key: u32) -> Option<usize>
 
 **約束は1文字も変えていません。** 変えたのはコードだけです。
 
-### 6.1 不変条件も逆向きになる
+### 5.1 不変条件も逆向きになる
 
 探す向きが逆になったので、「調べ終わった範囲」も逆になります。
 
@@ -509,7 +452,7 @@ find = record {
 
 `i ≤ 長さ` を足したのは、`i -= 1` のあとの `items[i]` が範囲内であることを示すためです。ループの中では `i > 0` なので、`i - 1 < 長さ` になります。
 
-### 6.2 要らなくなった証明と、増えた証明
+### 5.2 要らなくなった証明と、増えた証明
 
 ```mermaid
 flowchart LR
@@ -558,7 +501,7 @@ flowchart TD
 
 範囲内（`items[i]`）、`i -= 1` のアンダーフロー、ループが終わることは、すべて自動で証明されました。
 
-### 6.3 結果は変わったのに、約束は守っている
+### 5.3 結果は変わったのに、約束は守っている
 
 ```mermaid
 flowchart LR
@@ -571,7 +514,7 @@ flowchart LR
 
 ---
 
-## 7. `first`: 約束を強めても、証明は増えなかった
+## 6. `first`: 約束を強めても、証明は増えなかった
 
 [`first/src/main.rt` 7〜14 行目](https://github.com/wurly200a/rattle-demos/blob/main/first/src/main.rt#L7-L14):
 
@@ -599,7 +542,7 @@ forward の不変条件が言っていることが、そのまま `first` の中
 
 ---
 
-## 8. `rev` に `first` を足すと、コンパイルできない
+## 7. `rev` に `first` を足すと、コンパイルできない
 
 後ろから探す `rev` に、`first` の約束を足してみます。
 
@@ -645,6 +588,25 @@ flowchart TB
 
 ---
 
+## 8. わざとバグを入れてみる
+
+[`forward/src/main.rt`](https://github.com/wurly200a/rattle-demos/blob/main/forward/src/main.rt) を書き換えて、`bazel run //forward:forward.dev` を実行してみてください。
+
+| バグ | コンパイラが示すゴール |
+|---|---|
+| `while i <= items.len()`（1つずれ） | `in_bounds-items : i < length`（範囲外）、`loop-i-smaller`（終わらない） |
+| `return Some(i + 1)` | `hit` が守れない |
+
+```mermaid
+flowchart LR
+    B["while i ≤ items.len()"] --> Q["i = 長さ のとき<br/>items[i] を読む"]
+    Q --> X(["範囲外 ✘<br/>key がないと本当に起きる"])
+```
+
+`i <= items.len()` は、証明を書き換えるだけでは通せません。key が配列にない場合に、実際に範囲外を読むからです。通すには、`requires { key がどこかにある }` という前提を足して、関数の使い方そのものを変える必要があります。
+
+---
+
 ## 9. 全体のまとめ
 
 ```mermaid
@@ -664,4 +626,4 @@ flowchart TB
 - Rattle では、**約束が仕様**で、コードと証明がそれに合わせて動きます。
 - コードを変えたときに書き直すのは、ほとんどが**ループ不変条件**です。不変条件はループの考え方そのものなので、アルゴリズムを変えれば不変条件も変わります。
 - **約束を守れないコードは、証明をどう書いてもコンパイルできません。** バグはコンパイルの時点で止まります。
-- 約束の強さは、実装に許す自由の幅です。弱すぎる約束は、意図しない実装も通してしまいます。わざとバグを入れて拒否されるか試すのが、約束の強さを確かめるよい方法です（[デモの解説](demos.md) の「試せるわざとのバグ」）。
+- 約束の強さは、実装に許す自由の幅です。弱すぎる約束は、意図しない実装も通してしまいます。わざとバグを入れて拒否されるか試すのが、約束の強さを確かめるよい方法です（8 章）。
