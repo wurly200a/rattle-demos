@@ -2,6 +2,8 @@
 
 **English** | [日本語](README.ja.md)
 
+Write-ups (in Japanese): <https://wurly200a.github.io/rattle-demos/> — how the compiler was bootstrapped in 16GB, why each bootstrap stage exists, and these demos.
+
 Three versions of one small program written in Rattle. They let you compare which of **code, contracts and proofs** you have to change when you change one of the others.
 
 Rattle is a language that looks like Rust. You write a function's contract (`requires` / `ensures`) and its proofs in the proof assistant AnTT. **The compiler builds a program only once every contract is proved.** Nothing checks for out-of-bounds indices or overflow at run time. Instead, the compiler proves at compile time that they can't happen for any input.
@@ -155,6 +157,8 @@ The first build also checks the proofs of Rattle's standard library, which takes
     ├── Invariants.antt  loop invariants and measures
     └── Lib.antt         the default tactic and the handwritten proofs
 ```
+
+`docs/` holds the write-ups that GitHub Pages publishes (built with MkDocs), and `tools/lowmem/` the scripts that bootstrapped the compiler in 16GB.
 
 The long `from ... use ...` block at the top of the files in `specs/` and `proofs/` is boilerplate that imports AnTT's basic names.
 
